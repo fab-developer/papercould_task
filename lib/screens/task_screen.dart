@@ -1,47 +1,28 @@
 import 'package:flutter/material.dart';
-import 'package:provider/provider.dart';
+import 'package:get/get.dart';
 import 'package:papercould_task/models/task_model.dart';
-import 'package:papercould_task/providers/task_form_provider.dart';
-import 'package:papercould_task/providers/task_provider.dart';
+import 'package:papercould_task/controllers/task_form_controller.dart';
+import 'package:papercould_task/controllers/task_controller.dart';
 
-class TaskScreen extends StatefulWidget {
+class TaskScreen extends StatelessWidget {
   final TaskModel? task;
   final int index;
 
   const TaskScreen({super.key, this.task, required this.index});
 
   @override
-  State<TaskScreen> createState() => _TaskScreenState();
-}
-
-class _TaskScreenState extends State<TaskScreen> {
-  @override
   Widget build(BuildContext context) {
-    return ChangeNotifierProvider(
-      create: (_) => TaskFormProvider(widget.task, widget.index),
-      builder: (context, _) => const _TaskFormView(),
-    );
-  }
+    // Inject controller into GetX dependency system
+    final controller = Get.put(TaskFormController(task, index));
 
-  @override
-  void dispose() {
-    super.dispose();
-  }
-}
+    // Global task controller (replacing TaskProvider)
+    final taskController = Get.find<TaskController>();
 
-class _TaskFormView extends StatelessWidget {
-  const _TaskFormView();
-
-  @override
-  Widget build(BuildContext context) {
-    final formProvider = Provider.of<TaskFormProvider>(context);
-    final taskProvider = Provider.of<TaskProvider>(context, listen: false);
-    final isEditing = formProvider.task?.id != null;
+    final isEditing = controller.task?.id != null;
 
     return Scaffold(
       appBar: AppBar(
         centerTitle: true,
-        iconTheme: Theme.of(context).iconTheme,
         title: Text(
           isEditing ? 'Edit Task' : 'Add Task',
           style: Theme.of(context).textTheme.titleLarge,
@@ -50,18 +31,17 @@ class _TaskFormView extends StatelessWidget {
       body: Padding(
         padding: const EdgeInsets.all(8.0),
         child: Form(
-          key: formProvider.formKey,
+          key: controller.formKey,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.center,
             children: [
+              /// --- Title Field
               Card(
                 elevation: 8,
-                shadowColor: Theme.of(context).cardTheme.surfaceTintColor,
                 child: TextFormField(
-                  controller: formProvider.titleController,
+                  controller: controller.titleController,
                   style: Theme.of(context).textTheme.bodyMedium,
                   decoration: const InputDecoration(labelText: 'Title'),
-
                   validator: (value) {
                     if (value == null || value.trim().isEmpty) {
                       return 'Title cannot be empty';
@@ -70,16 +50,16 @@ class _TaskFormView extends StatelessWidget {
                   },
                 ),
               ),
+
               const SizedBox(height: 12),
 
+              /// --- Description Field
               Card(
                 elevation: 8,
-                shadowColor: Colors.blue,
                 child: TextFormField(
-                  controller: formProvider.descriptionController,
+                  controller: controller.descriptionController,
                   style: Theme.of(context).textTheme.bodyMedium,
                   decoration: const InputDecoration(labelText: 'Description'),
-
                   validator: (value) {
                     if (value == null || value.trim().isEmpty) {
                       return 'Description cannot be empty';
@@ -88,110 +68,120 @@ class _TaskFormView extends StatelessWidget {
                   },
                 ),
               ),
+
               const SizedBox(height: 12),
 
+              /// --- Date Picker (GetX Observer)
               InkWell(
-                onTap: () => formProvider.selectDate(context),
+                onTap: () => controller.selectDate(context),
                 child: Card(
                   elevation: 8,
-                  shadowColor: Theme.of(context).primaryColor,
-                  child: Container(
-                    height: 54,
-                    decoration: BoxDecoration(
-                      border: Border.all(color: Theme.of(context).primaryColor),
-                      borderRadius: BorderRadius.circular(8.0),
-                    ),
-                    child: Center(
-                      child: Row(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          Icon(
-                            Icons.calendar_today,
-                            color: Theme.of(context).primaryColor,
-                          ),
-                          const SizedBox(width: 8),
-                          Text(
-                            'Due Date: ${formProvider.dueDate.toLocal().toString().split(' ')[0]}',
-                            style: Theme.of(context).textTheme.bodyMedium,
-                          ),
-                        ],
+                  child: Obx(
+                    () => Container(
+                      height: 54,
+                      decoration: BoxDecoration(
+                        border: Border.all(
+                          color: Theme.of(context).primaryColor,
+                        ),
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                      child: Center(
+                        child: Row(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            Icon(
+                              Icons.calendar_today,
+                              color: Theme.of(context).primaryColor,
+                            ),
+                            const SizedBox(width: 8),
+                            Text(
+                              'Due Date: ${controller.dueDate.value.toString().split(" ")[0]}',
+                              style: Theme.of(context).textTheme.bodyMedium,
+                            ),
+                          ],
+                        ),
                       ),
                     ),
                   ),
                 ),
               ),
+
               const SizedBox(height: 12),
 
-              Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  Checkbox(
-                    fillColor: Theme.of(context).checkboxTheme.fillColor,
-                    shape: Theme.of(context).checkboxTheme.shape,
-                    value: formProvider.isCompleted,
-                    onChanged: formProvider.toggleCompleted,
-                  ),
-                  Text(
-                    'Task Completed',
-                    style: Theme.of(context).textTheme.bodyMedium,
-                  ),
-                ],
+              /// --- Completed Checkbox
+              Obx(
+                () => Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Checkbox(
+                      value: controller.isCompleted.value,
+                      onChanged: (v) => controller.toggleCompleted(v ?? false),
+                    ),
+                    Text(
+                      'Task Completed',
+                      style: Theme.of(context).textTheme.bodyMedium,
+                    ),
+                  ],
+                ),
               ),
+
               const SizedBox(height: 20),
 
+              /// --- Save / Update Buttons
               Column(
-                crossAxisAlignment: CrossAxisAlignment.center,
                 children: [
                   ElevatedButton(
                     onPressed: () {
-                      if (formProvider.validate()) {
-                        final newTask = formProvider.createTask(
-                          taskProvider.lstTasks.length + 1,
+                      if (controller.validate()) {
+                        final newTask = controller.createTask(
+                          taskController.lstTasks.length + 1,
                         );
 
                         if (isEditing) {
-                          final id = taskProvider.lstTasks.indexWhere(
-                            (t) => t.id == formProvider.task!.id,
+                          final id = taskController.lstTasks.indexWhere(
+                            (t) => t.id == controller.task!.id,
                           );
+                          taskController.updateTask(id, newTask);
 
-                          taskProvider.updateTask(id, newTask);
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            const SnackBar(
-                              content: Text('Task Updated!'),
-                              duration: Duration(seconds: 1),
-                            ),
+                          Get.snackbar(
+                            "Success",
+                            "Task Updated!",
+                            snackPosition: SnackPosition.BOTTOM,
                           );
                         } else {
-                          taskProvider.addTask(newTask);
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            const SnackBar(
-                              content: Text('Task Added!'),
-                              duration: Duration(seconds: 1),
-                            ),
+                          taskController.addTask(newTask);
+
+                          Get.snackbar(
+                            "Success",
+                            "Task Added!",
+                            snackPosition: SnackPosition.BOTTOM,
                           );
                         }
 
-                        Navigator.pop(context);
+                        Get.back();
                       }
                     },
                     child: Text(isEditing ? 'Update Task' : 'Save Task'),
                   ),
+
                   const SizedBox(height: 12),
 
+                  /// --- Delete Button (Only in Edit Mode)
                   if (isEditing)
                     ElevatedButton(
                       onPressed: () {
-                        final id = taskProvider.lstTasks.indexWhere(
-                          (t) => t.id == formProvider.task!.id,
+                        final id = taskController.lstTasks.indexWhere(
+                          (t) => t.id == controller.task!.id,
                         );
-                        taskProvider.deleteTask(id);
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          const SnackBar(
-                            content: Text('Task Deleted!'),
-                            duration: Duration(seconds: 1),
-                          ),
+                        taskController.deleteTask(id);
+
+                        Get.snackbar(
+                          "Deleted",
+                          "Task Deleted!",
+                          snackPosition: SnackPosition.BOTTOM,
                         );
-                        Navigator.pop(context);
+
+                        Get.back();
                       },
                       style: ElevatedButton.styleFrom(
                         backgroundColor: Colors.red.shade100,
